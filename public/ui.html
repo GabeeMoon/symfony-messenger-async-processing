@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Async Order Exports — Symfony Messenger</title>
+<style>
+:root{--bg:#011627;--surface:#0B2B47;--surface-2:#12395C;--line:#1E4A6B;--text:#D6DEEB;--muted:#93B4D0;--accent:#7FDBCA;--accent-2:#82AAFF;--success:#ADDB67;--error:#FF5874;--warning:#ECC48D;--on-accent:#011627}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"Liberation Sans","Noto Sans",system-ui,sans-serif;padding:36px 40px}
+h1{font-size:52px;margin:0 0 8px}.sub{color:var(--muted);font-size:26px;margin-bottom:28px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:26px}
+.stat{background:var(--surface);border:2px solid var(--line);border-radius:20px;padding:22px;text-align:center}
+.stat b{display:block;font-size:64px;color:var(--accent)}.stat span{color:var(--muted);font-size:22px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:26px}
+button{font-size:26px;font-weight:700;border-radius:16px;padding:22px;cursor:pointer;border:2px solid var(--line);background:var(--surface);color:var(--text)}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);grid-column:1/-1;font-size:30px}
+button:disabled{opacity:.5}
+.job{background:var(--surface);border:2px solid var(--line);border-radius:20px;padding:24px;margin-bottom:16px}
+.job h3{margin:0 0 10px;font-size:30px}.meta{color:var(--muted);font-size:23px;line-height:1.5}
+.pill{display:inline-block;padding:4px 16px;border-radius:999px;font-size:22px;font-weight:700;border:2px solid var(--line)}
+.done{color:var(--success);border-color:var(--success)}.failed{color:var(--error);border-color:var(--error)}
+.retrying,.processing{color:var(--warning);border-color:var(--warning)}.queued{color:var(--accent-2);border-color:var(--accent-2)}
+.requeue{font-size:22px;padding:10px 20px;margin-top:12px}
+#toast{font-size:24px;color:var(--accent);min-height:34px;margin-bottom:14px}
+</style></head><body>
+<h1>Async Order Exports</h1>
+<div class="sub">Symfony Messenger · Doctrine transport · retry + failure queue</div>
+<div class="stats">
+ <div class="stat"><b id="qAsync">0</b><span>in queue</span></div>
+ <div class="stat"><b id="qFailed">0</b><span>failed</span></div>
+ <div class="stat"><b id="effects">0</b><span>effects applied</span></div>
+</div>
+<div id="toast"></div>
+<div class="actions">
+ <button data-s="success">Dispatch export</button>
+ <button data-s="flaky">Dispatch flaky export</button>
+ <button data-s="duplicate">Dispatch duplicate</button>
+ <button data-s="always-fail">Dispatch failing export</button>
+ <button class="primary" id="run">▶ Run worker</button>
+</div>
+<div id="jobs"></div>
+<script>
+const $=s=>document.querySelector(s);
+async function load(){
+ const d=await (await fetch('/api/jobs')).json();
+ $('#qAsync').textContent=d.queue.async||0; $('#qFailed').textContent=d.queue.failed||0; $('#effects').textContent=d.totalEffects;
+ $('#jobs').innerHTML=d.jobs.map(j=>`<div class="job"><h3>${j.label}</h3>
+  <span class="pill ${j.status}">${j.status}</span>
+  <div class="meta">attempts: ${j.attempts} · effects: ${j.effects}${j.lastError?'<br>'+j.lastError:''}</div>
+  ${j.status==='failed'?`<button class="requeue" onclick="requeue(${j.id})">Fix downstream & requeue</button>`:''}
+ </div>`).join('')||'<div class="meta">No jobs yet. Dispatch one.</div>';
+}
+async function post(url,body){return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{await post('/api/jobs',{scenario:b.dataset.s});$('#toast').textContent='Message dispatched to the queue.';load();});
+$('#run').onclick=async e=>{e.target.disabled=true;$('#toast').textContent='Worker running…';await post('/api/worker/run');$('#toast').textContent='Worker finished the batch.';e.target.disabled=false;load();};
+async function requeue(id){await post('/api/jobs/'+id+'/requeue');$('#toast').textContent='Requeued after fixing the downstream.';load();}
+load();
+</script></body></html>

@@ -1,0 +1,14 @@
+framework:
+    messenger:
+        failure_transport: failed
+        transports:
+            async:
+                dsn: 'doctrine://default?auto_setup=true'
+                retry_strategy:
+                    max_retries: 3
+                    delay: 500
+                    multiplier: 2
+                    max_delay: 4000
+            failed: 'doctrine://default?queue_name=failed&auto_setup=true'
+        routing:
+            App\Message\ProcessOrderExport: async
