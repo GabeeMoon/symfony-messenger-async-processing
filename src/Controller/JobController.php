@@ -52,8 +52,21 @@ final class JobController extends AbstractController {
     public function runWorker(): JsonResponse {
         // Runs the real Messenger worker for a bounded batch, like a supervisor would.
         $php = PHP_BINARY; $console = $this->getParameter('kernel.project_dir').'/bin/console';
-        $cmd = escapeshellarg($php).' '.escapeshellarg($console).' messenger:consume async --limit=30 --time-limit=9 --no-interaction 2>&1';
-        $output = shell_exec($cmd) ?? '';
+        $cmd = [$php, $console, 'messenger:consume', 'async', '--limit=30', '--time-limit=30', '--no-interaction'];
+        $proc = proc_open($cmd, [1=>['pipe','w'],2=>['pipe','w']], $pipes);
+        $output = '';
+        if (is_resource($proc)) {
+            stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
+            $deadline = time() + 30;
+            while (time() < $deadline) {
+                $output .= stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
+                $pending = 0;
+                try { $pending = (int)$this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM messenger_messages WHERE queue_name != 'failed'"); } catch (\Throwable) {}
+                if ($pending === 0) { break; }
+                usleep(200000);
+            }
+            proc_terminate($proc); proc_close($proc);
+        }
         return $this->json(['output'=>trim(substr($output,-2000))]);
     }
     #[Route('/api/reset', methods:['POST'])]
