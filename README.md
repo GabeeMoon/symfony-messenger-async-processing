@@ -84,10 +84,13 @@ mkdir -p var
 php vendor/bin/phpunit
 ```
 
-8 tests, 20 assertions, against a real (SQLite) database: happy path,
-duplicate delivery, flaky-then-success, exhausted retries, requeue after
-failure, unknown job, retry/failure configuration, and dispatch landing on
-the Doctrine transport.
+14 tests, 27 assertions: integration tests against a real (SQLite)
+database cover the happy path, duplicate delivery, flaky-then-success,
+exhausted retries, requeue after failure, unknown job, retry/failure
+configuration, and dispatch landing on the Doctrine transport; unit tests
+cover the message invariants (positive job id, non-empty message id within
+the 64-character ledger key limit) so malformed messages fail at dispatch
+time instead of breaking idempotency inside the worker.
 
 ## Decisions and limits
 
